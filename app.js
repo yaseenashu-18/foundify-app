@@ -183,8 +183,22 @@ const NOTIFS=[
 const app=typeof document!=='undefined'?document.getElementById('app'):null;
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2600);}
-function go(screen,push=true){if(push&&S.screen!==screen)S.history.push(S.screen);S.screen=screen;render();window.scrollTo(0,0);}
-function back(){const prev=S.history.pop();S.screen=prev||'home';render();window.scrollTo(0,0);}
+function scrollTop(){if(app)app.scrollTop=0;}
+function scrollBottom(){if(app)requestAnimationFrame(()=>{app.scrollTop=app.scrollHeight;});}
+function debounce(fn,ms){let h;return(...args)=>{clearTimeout(h);h=setTimeout(()=>fn(...args),ms);};}
+/* Images: lazy + async decode by default; only the first/hero image is eager.
+   width/height reserve space so cards never jump while photos load. */
+function enhanceImages(html){return html.replace(/<img\b([^>]*)>/g,(m,attrs)=>{
+  const cls=(attrs.match(/class="([^"]*)"/)||[])[1]||'';
+  const hero=/welcome-photo|hero-img|detail-img|gate-photo|onb-photo/.test(cls);
+  let add=' decoding="async"';
+  if(!/loading=/.test(attrs))add+=' loading="'+(hero?'eager':'lazy')+'"';
+  if(hero&&!/fetchpriority=/.test(attrs))add+=' fetchpriority="high"';
+  if(!/width=/.test(attrs)){const wh=/card-img/.test(cls)?[300,200]:/welcome|hero|onb|gate|detail|map|upload-preview/.test(cls)?[800,600]:[96,96];
+    add+=' width="'+wh[0]+'" height="'+wh[1]+'"';}
+  return '<img'+attrs+add+'>';});}
+function go(screen,push=true){if(push&&S.screen!==screen)S.history.push(S.screen);S.screen=screen;render(false);scrollTop();}
+function back(){const prev=S.history.pop();S.screen=prev||'home';render(false);scrollTop();}
 function personOf(l){return PEOPLE[l.person]||PEOPLE.you;}
 function unreadTotal(){return S.chats.reduce((n,c)=>n+(c.unread||0),0);}
 function saveAll(){store.set('favs',[...S.favs]);store.set('posts',S.myPosts);store.set('profile',S.profile);store.set('settings',S.settings);store.set('chats',S.chats);store.set('matchState',S.matchState);store.set('notifRead',S.notifRead);}
@@ -200,7 +214,7 @@ function bottomNav(){
 }
 function appHead(){
   const ph=S.tab==='lost'?'Search lost items on campus...':'Search items, services, or marketplace...';
-  return '<header class="app-head"><div class="head-row"><div>'+logo(34)+
+  return '<header class="app-head"><div class="head-row"><div>'+logo(22)+
   '<button class="uni-select" data-action="change-uni" aria-label="Change university">'+icon('pin')+esc(S.profile.university||'Parul University')+'<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></div>'+
   '<div class="head-actions"><button class="icon-btn bell-wrap" data-action="notifications" aria-label="Notifications">'+icon('bell')+(S.notifRead?'':'<span class="bell-dot"></span>')+'</button>'+
   '<button class="ai-pill" data-action="ai">'+icon('sparkles')+'AI Match</button></div></div>'+
@@ -216,7 +230,7 @@ function card(l){
   '<span class="dist">'+icon('pin')+esc(l.dist)+'</span></span>'+
   '<span class="card-body" style="display:block">'+priceLine+'<span class="card-title" style="display:block">'+esc(l.title)+'</span>'+
   '<span class="card-time" style="display:block">'+esc(l.time)+'</span></span></button>'+
-  '<div class="card-foot" style="padding:0 11px 12px;margin-top:-4px"><img src="'+p.avatar+'" alt=""><span>'+esc(p.name)+'</span>'+
+  '<div class="card-foot" style="padding:0 9px 9px;margin-top:-2px"><img src="'+p.avatar+'" alt=""><span>'+esc(p.name)+'</span>'+
   '<button class="heart '+(fav?'on':'')+'" data-action="fav" data-id="'+l.id+'" aria-label="'+(fav?'Remove from':'Add to')+' favourites: '+esc(l.title)+'" aria-pressed="'+fav+'">'+icon('heart')+'</button></div></article>';
 }
 function section(title,items,viewKey){
@@ -246,13 +260,13 @@ const ONB=[
 ];
 function scrWelcome(){
   const pills=[['search','Lost & Found'],['bag','Marketplace'],['home','Rentals'],['users','Services'],['gift','Giveaways']];
-  return '<div class="screen no-nav welcome"><div class="welcome-top">'+logo(56)+'<div class="tag">Everything your campus needs</div>'+
+  return '<div class="screen no-nav welcome"><div class="welcome-top">'+logo(34)+'<div class="tag">Everything your campus needs</div>'+
   '<div class="module-pills">'+pills.map(p=>'<span class="pill">'+icon(p[0])+p[1]+'</span>').join('')+'</div></div>'+
   '<img class="welcome-photo" src="'+A+'welcome-campus.jpg" alt="Students walking through a green university campus">'+
   '<div class="welcome-sheet"><div class="sheet-grip"></div><h1>A safer, smarter<br>campus together.</h1>'+
   '<p>Find, buy, rent, offer and help — all in one place for your campus community.</p>'+
   '<button class="btn btn-green btn-block" data-action="get-started">Get Started '+icon('arrow')+'</button>'+
-  '<p class="small muted" style="text-align:center;margin:16px 0 4px">Demo app with sample campus data</p></div></div>';
+  '<p class="small muted" style="text-align:center;margin:12px 0 2px">Demo app with sample campus data</p></div></div>';
 }
 function scrOnboarding(){
   const o=ONB[S.onb];
@@ -279,7 +293,7 @@ function scrLogin(){
   '<div class="login-body"><h1>Continue with<br>'+esc(uni)+'</h1>'+
   '<button class="google-btn" data-action="google-login"><span class="g-logo" aria-hidden="true">G</span>Continue with Google</button>'+
   '<p class="muted" style="line-height:1.55;margin:0">Use your official '+esc(uni)+' Google account<br>to access your campus community.</p>'+
-  '<p class="small muted" style="margin-top:16px">Demo login — no real account is accessed.</p></div></div>';
+  '<p class="small muted" style="margin-top:12px">Demo login — no real account is accessed.</p></div></div>';
 }
 function field(id,label,inner,err){
   return '<div class="field" id="f-'+id+'"><label for="in-'+id+'">'+label+'</label><div class="input-wrap">'+inner+'</div><div class="err" role="alert">'+err+'</div></div>';
@@ -301,7 +315,7 @@ function scrCompleteProfile(){
 }
 function scrPermission(kind){
   const loc=kind==='location';
-  return '<div class="screen no-nav" style="background:#fff"><img class="onb-photo" style="height:56dvh" src="'+A+(loc?'perm-location.jpg':'perm-notifications.jpg')+'" alt="">'+
+  return '<div class="screen no-nav" style="background:#fff"><img class="onb-photo" style="height:44dvh;min-height:280px" src="'+A+(loc?'perm-location.jpg':'perm-notifications.jpg')+'" alt="">'+
   '<div class="perm-body"><h1>'+(loc?'Allow Location<br>Access':'Stay Updated')+'</h1>'+
   '<p>'+(loc?'Helps you find and post lost &amp; found items near your campus, and see relevant opportunities around you.':'Get important updates about your lost &amp; found items, messages and relevant campus activity.')+'</p>'+
   '<button class="btn btn-black btn-block" data-action="perm-allow" data-id="'+kind+'">'+(loc?'Allow Location Access':'Allow Notifications')+' '+icon('arrow')+'</button>'+
@@ -358,16 +372,16 @@ function scrSearch(){
   const s=S.search,results=searchListings(LISTINGS,s.q,s.module,s.cat,s.loc);
   const counts={};LISTINGS.forEach(l=>counts[l.cat]=(counts[l.cat]||0)+1);
   return '<div class="screen">'+subHead('Search','', '<button class="icon-btn" data-action="filters" aria-label="Filters">'+icon('sliders')+'</button>')+
-  '<div style="padding:6px 18px 0"><div class="search-box" style="background:#fff;border-radius:999px">'+icon('search')+
+  '<div style="padding:4px 16px 0"><div class="search-box" style="background:#fff;border-radius:999px">'+icon('search')+
   '<input id="search-input" type="search" placeholder="Search lost or found items..." value="'+esc(s.q)+'" aria-label="Search items, services or marketplace">'+
   '<button data-action="voice" aria-label="Voice search" style="color:var(--green)">'+icon('mic')+'</button></div></div>'+
   '<div class="chips" role="tablist" aria-label="Search module">'+MODULES.map(m=>'<button class="chip '+(s.module===m.id?'on':'')+'" data-action="search-module" data-id="'+m.id+'">'+icon(m.icon)+m.label+'</button>').join('')+'</div>'+
-  '<div class="section"><div class="section-head"><h2 style="font-size:18px">Browse by Category</h2><button class="view-all" data-action="clear-filters" style="color:var(--green)">See All</button></div></div>'+
+  '<div class="section"><div class="section-head"><h2 style="font-size:16.5px">Browse by Category</h2><button class="view-all" data-action="clear-filters" style="color:var(--green)">See All</button></div></div>'+
   '<div class="cat-grid">'+CATEGORIES.map(([c,ic])=>'<button class="cat-cell" data-action="search-cat" data-id="'+c+'" aria-pressed="'+(s.cat===c)+'" style="'+(s.cat===c?'border-color:var(--green);background:#eef8f1':'')+'"><span class="ic-wrap">'+icon(ic)+'</span><b>'+c+'</b><span>'+(counts[c]||0)+' posts</span></button>').join('')+'</div>'+
-  '<div class="section"><div class="section-head"><h2 style="font-size:18px">Popular Locations</h2><button class="view-all" data-action="clear-filters" style="color:var(--green)">See All</button></div></div>'+
+  '<div class="section"><div class="section-head"><h2 style="font-size:16.5px">Popular Locations</h2><button class="view-all" data-action="clear-filters" style="color:var(--green)">See All</button></div></div>'+
   '<div class="loc-chips">'+LOCATIONS.slice(0,8).map(l=>'<button class="loc-chip '+(s.loc===l?'on':'')+'" data-action="search-loc" data-id="'+l+'">'+icon('pin')+l+'</button>').join('')+'</div>'+
-  '<div class="section"><div class="section-head"><h2 style="font-size:18px">'+(s.q||s.cat||s.loc?'Results':'Around Campus')+'</h2><span class="muted small">'+results.length+' found</span></div></div>'+
-  (results.length?'<div class="grid">'+results.map(card).join('')+'</div>':'<div class="empty"><h3>No matches found</h3><p>Try a different search, category or location — or post what you are looking for.</p><button class="btn btn-green" data-action="nav" data-id="post" style="margin-top:16px">Post on Foundify</button></div>')+
+  '<div class="section"><div class="section-head"><h2 style="font-size:16.5px">'+(s.q||s.cat||s.loc?'Results':'Around Campus')+'</h2><span class="muted small">'+results.length+' found</span></div></div>'+
+  (results.length?'<div class="grid">'+results.map(card).join('')+'</div>':'<div class="empty"><h3>No matches found</h3><p>Try a different search, category or location — or post what you are looking for.</p><button class="btn btn-green" data-action="nav" data-id="post" style="margin-top:12px">Post on Foundify</button></div>')+
   '</div>'+bottomNav();
 }
 /* ---------- map ---------- */
@@ -380,7 +394,7 @@ const PINS=[
 function scrMap(){
   const items=searchListings(LISTINGS,'',S.mapModule,'','').slice(0,6);
   return '<div class="screen"><div class="sub-head"><button class="icon-btn" data-action="back" aria-label="Go back">'+icon('back')+'</button>'+
-  '<div style="flex:1">'+logo(30)+'<div class="sub">'+icon('pin')+' '+esc(S.profile.university)+'</div></div>'+
+  '<div style="flex:1">'+logo(21)+'<div class="sub">'+icon('pin')+' '+esc(S.profile.university)+'</div></div>'+
   '<button class="icon-btn" data-action="search" aria-label="Search">'+icon('search')+'</button></div>'+
   '<div class="chips">'+MODULES.map(m=>'<button class="chip '+(S.mapModule===m.id?'on':'')+'" data-action="map-module" data-id="'+m.id+'">'+icon(m.icon)+m.label+'</button>').join('')+'</div>'+
   '<div class="map-wrap"><img class="map-img" src="'+A+'campus-map.jpg" alt="Illustrated Parul University campus map with item locations" style="transform:scale('+S.mapZoom+')">'+
@@ -426,21 +440,21 @@ function scrAI(){
 function convoName(c){return c.person?PEOPLE[c.person].name:'Foundify Support';}
 function convoAvatar(c){return c.person?PEOPLE[c.person].avatar:A+'hero-all.jpg';}
 function scrMessages(){
-  if(S.msgTab==='ai')return '<div class="screen"><div class="sub-head"><div style="flex:1"><h1 style="font-size:30px">Messages</h1></div><button class="icon-btn bell-wrap" data-action="notifications" aria-label="Notifications">'+icon('bell')+(S.notifRead?'':'<span class="bell-dot"></span>')+'</button></div>'+
+  if(S.msgTab==='ai')return '<div class="screen"><div class="sub-head"><div style="flex:1"><h1>Messages</h1></div><button class="icon-btn bell-wrap" data-action="notifications" aria-label="Notifications">'+icon('bell')+(S.notifRead?'':'<span class="bell-dot"></span>')+'</button></div>'+
     '<div class="msg-tabs"><button data-action="msg-tab" data-id="messages">Messages</button><button class="on" data-action="msg-tab" data-id="ai">AI Match</button></div>'+
-    '<div class="empty"><h3>AI Match updates live here</h3><p>Matches and claim requests for your items.</p><button class="btn btn-green" data-action="ai" style="margin-top:16px">Open AI Match</button></div></div>'+bottomNav();
-  return '<div class="screen"><div class="sub-head"><div style="flex:1"><h1 style="font-size:30px">Messages</h1></div><button class="icon-btn bell-wrap" data-action="notifications" aria-label="Notifications">'+icon('bell')+(S.notifRead?'':'<span class="bell-dot"></span>')+'</button></div>'+
-  '<div style="padding:4px 18px 0;display:flex;gap:10px"><div class="search-box" style="flex:1;background:#fff;border-radius:14px">'+icon('search')+'<input id="msg-search" type="search" placeholder="Search messages..." aria-label="Search messages"></div>'+
-  '<button class="icon-btn" data-action="filters" aria-label="Message filters" style="width:52px;height:52px;border-radius:14px">'+icon('sliders')+'</button></div>'+
+    '<div class="empty"><h3>AI Match updates live here</h3><p>Matches and claim requests for your items.</p><button class="btn btn-green" data-action="ai" style="margin-top:12px">Open AI Match</button></div></div>'+bottomNav();
+  return '<div class="screen"><div class="sub-head"><div style="flex:1"><h1>Messages</h1></div><button class="icon-btn bell-wrap" data-action="notifications" aria-label="Notifications">'+icon('bell')+(S.notifRead?'':'<span class="bell-dot"></span>')+'</button></div>'+
+  '<div style="padding:4px 16px 0;display:flex;gap:8px"><div class="search-box" style="flex:1;background:#fff;border-radius:14px">'+icon('search')+'<input id="msg-search" type="search" placeholder="Search messages..." aria-label="Search messages"></div>'+
+  '<button class="icon-btn" data-action="filters" aria-label="Message filters" style="width:44px;height:44px;border-radius:12px">'+icon('sliders')+'</button></div>'+
   '<div class="msg-tabs"><button class="on" data-action="msg-tab" data-id="messages">Messages</button><button data-action="msg-tab" data-id="ai">AI Match</button></div>'+
-  '<div class="section"><div class="section-head"><h2 style="font-size:18px">Conversations</h2><button class="view-all" data-action="msg-see-all" style="color:var(--green)">See All</button></div></div>'+
+  '<div class="section"><div class="section-head"><h2 style="font-size:16.5px">Conversations</h2><button class="view-all" data-action="msg-see-all" style="color:var(--green)">See All</button></div></div>'+
   '<div id="convo-list">'+S.chats.map(c=>{const last=c.msgs[c.msgs.length-1];return '<button class="convo" data-action="open-chat" data-id="'+c.id+'" data-name="'+esc(convoName(c).toLowerCase())+'"><img src="'+convoAvatar(c)+'" alt=""><span class="convo-main"><span class="convo-top"><b>'+esc(convoName(c))+(c.person?'':' ✓')+'</b><span>'+esc(c.time)+'</span></span><span class="ctx-tag '+c.cls+'">'+esc(c.ctx)+'</span><p>'+esc(last?last.text:'')+'</p></span>'+(c.unread?'<span class="unread">'+c.unread+'</span>':'')+'</button>';}).join('')+'</div></div>'+bottomNav();
 }
 function scrChat(){
   const c=S.chats.find(x=>x.id===S.chatId)||S.chats[0];
-  return '<div class="screen no-nav" style="background:var(--bg)"><div class="sub-head" style="background:#fff;border-bottom:1px solid var(--line);padding-bottom:14px;position:sticky;top:0;z-index:5">'+
-  '<button class="icon-btn" data-action="back" aria-label="Back to messages">'+icon('back')+'</button><img src="'+convoAvatar(c)+'" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover">'+
-  '<div style="flex:1"><h1 style="font-size:19px">'+esc(convoName(c))+'</h1><div class="sub"><span class="ctx-tag '+c.cls+'">'+esc(c.ctx)+'</span></div></div>'+
+  return '<div class="screen no-nav" style="background:var(--bg)"><div class="sub-head" style="background:#fff;border-bottom:1px solid var(--line);padding-bottom:10px">'+
+  '<button class="icon-btn" data-action="back" aria-label="Back to messages">'+icon('back')+'</button><img src="'+convoAvatar(c)+'" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover">'+
+  '<div style="flex:1"><h1 style="font-size:16px">'+esc(convoName(c))+'</h1><div class="sub"><span class="ctx-tag '+c.cls+'">'+esc(c.ctx)+'</span></div></div>'+
   '<button class="icon-btn" data-action="chat-safety" aria-label="Chat safety options">'+icon('shield')+'</button></div>'+
   '<div class="chat-body" id="chat-body">'+c.msgs.map(m=>'<div class="bubble '+(m.from==='me'?'me':'')+'">'+esc(m.text)+'<time>'+esc(m.time)+'</time></div>').join('')+'</div>'+
   '<form class="chat-input" id="chat-form"><input id="chat-text" placeholder="Message..." aria-label="Type a message" autocomplete="off"><button class="send-btn" type="submit" aria-label="Send message">'+icon('send')+'</button></form></div>';
@@ -461,10 +475,10 @@ function scrDetail(){
   '<div class="detail-head"><button class="icon-btn" data-action="back" aria-label="Go back">'+icon('back')+'</button>'+
   '<button class="icon-btn heart '+(fav?'on':'')+'" data-action="fav" data-id="'+l.id+'" aria-label="Toggle favourite" aria-pressed="'+fav+'">'+icon('heart')+'</button></div></div>'+
   '<div class="detail-body"><span class="badge '+(l.module==='lost'?'badge-'+(l.status==='Lost'?'lost':'found'):'badge-module')+'" style="position:static">'+esc(l.module==='lost'?l.status+' · Lost & Found':modLabel)+'</span>'+
-  '<h1 style="margin-top:12px">'+esc(l.title)+'</h1>'+(l.module!=='lost'?'<div class="detail-price">'+formatPrice(l)+'</div>':'')+
+  '<h1 style="margin-top:10px">'+esc(l.title)+'</h1>'+(l.module!=='lost'?'<div class="detail-price">'+formatPrice(l)+'</div>':'')+
   '<div class="meta-list"><div>'+icon('pin')+esc(l.loc)+', Parul University · '+esc(l.dist)+'</div><div>'+icon('clock')+'Posted '+esc(l.time)+'</div><div>'+icon('tag')+'Category: '+esc(l.cat)+'</div>'+
   (l.security?'<div>'+icon('shield')+'Handed over to campus security</div>':'')+'</div>'+
-  '<h3 style="font-size:18px;margin-bottom:8px">Description</h3><p class="muted" style="line-height:1.6;margin:0">'+esc(l.desc)+'</p>'+
+  '<h3 style="font-size:15px;margin-bottom:6px">Description</h3><p class="muted" style="line-height:1.6;margin:0">'+esc(l.desc)+'</p>'+
   '<div class="poster"><img src="'+p.avatar+'" alt=""><div style="flex:1"><b>'+esc(p.name)+'</b><div class="muted small">Parul University student</div></div><span class="status-tag st-matched">Verified campus</span></div>'+
   '<div class="detail-actions"><button class="btn btn-white" data-action="message-poster" data-id="'+l.id+'">'+icon('message')+'Message</button>'+
   '<button class="btn btn-green" data-action="'+pa[1]+'" data-id="'+l.id+'">'+pa[0]+'</button></div>'+
@@ -474,15 +488,15 @@ function scrDetail(){
 const POST_TYPES=[['lost','Lost Item','search'],['found','Found Item','check'],['marketplace','Sell Item','cart'],['rentals','Rent Out','laptop'],['services','Offer Service','wrench'],['giveaway','Giveaway','gift']];
 function scrPost(){
   const needsPrice=['marketplace','rentals','services'].includes(S.postType);
-  return '<div class="screen"><div class="sub-head"><div style="flex:1"><h1 style="font-size:28px">Post on Foundify</h1><div class="sub">Reach students across your campus</div></div></div>'+
-  '<form id="post-form" novalidate style="padding:14px 18px 0"><div class="type-grid" role="radiogroup" aria-label="Post type">'+
+  return '<div class="screen"><div class="sub-head"><div style="flex:1"><h1>Post on Foundify</h1><div class="sub">Reach students across your campus</div></div></div>'+
+  '<form id="post-form" novalidate style="padding:10px 16px 0"><div class="type-grid" role="radiogroup" aria-label="Post type">'+
   POST_TYPES.map(t=>'<button type="button" role="radio" aria-checked="'+(S.postType===t[0])+'" class="type-card '+(S.postType===t[0]?'sel':'')+'" data-action="post-type" data-id="'+t[0]+'">'+icon(t[2])+t[1]+'</button>').join('')+'</div>'+
   field('ptitle','Title <span class="req">*</span>',icon('tag')+'<input id="in-ptitle" placeholder="e.g. Black wallet near library">','Enter a title (at least 3 characters)')+
   field('pcat','Category',icon('grid')+'<select id="in-pcat">'+CATEGORIES.map(c=>'<option>'+c[0]+'</option>').join('')+'</select>','')+
   (needsPrice?field('pprice','Price (₹) <span class="req">*</span>',icon('wallet')+'<input id="in-pprice" type="number" min="1" inputmode="numeric" placeholder="e.g. 500">','Enter a price above ₹0'):'')+
   field('ploc','Campus location <span class="req">*</span>',icon('pin')+'<select id="in-ploc"><option value="">Select location</option>'+LOCATIONS.map(l=>'<option>'+l+'</option>').join('')+'</select>','Choose a campus location')+
   field('pdesc','Description <span class="req">*</span>',icon('reports')+'<textarea id="in-pdesc" rows="3" placeholder="Condition, details, where to meet..."></textarea>','Add a short description (at least 10 characters)')+
-  '<div class="field"><label>Photo</label><label class="upload-box" for="post-photo" style="display:block;margin:0;cursor:pointer;padding:20px">'+(S.postImg?'<img class="upload-preview" src="'+S.postImg+'" alt="Your post photo">':'')+icon('camera')+'<h3 style="font-size:16px">'+(S.postImg?'Change photo':'Add a photo')+'</h3><p class="muted small" style="margin:4px 0 0">Optional — a clear photo gets faster responses</p></label><input id="post-photo" type="file" accept="image/*" hidden></div>'+
+  '<div class="field"><label>Photo</label><label class="upload-box" for="post-photo" style="display:block;margin:0;cursor:pointer;padding:16px">'+(S.postImg?'<img class="upload-preview" src="'+S.postImg+'" alt="Your post photo">':'')+icon('camera')+'<h3 style="font-size:15px">'+(S.postImg?'Change photo':'Add a photo')+'</h3><p class="muted small" style="margin:4px 0 0">Optional — a clear photo gets faster responses</p></label><input id="post-photo" type="file" accept="image/*" hidden></div>'+
   '<button class="btn btn-green btn-block" type="submit" style="margin-top:6px">Publish Post '+icon('arrow')+'</button></form></div>'+bottomNav();
 }
 function myReportRows(){
@@ -496,14 +510,14 @@ function myReportRows(){
 }
 function scrReports(){
   const rows=myReportRows();
-  return '<div class="screen"><div class="sub-head"><div style="flex:1"><h1 style="font-size:28px">My Reports</h1><div class="sub">Track your lost, found and posted items</div></div>'+
-  '<button class="ai-pill" data-action="ai">'+icon('sparkles')+'AI Match</button></div><div style="height:10px"></div>'+
+  return '<div class="screen"><div class="sub-head"><div style="flex:1"><h1>My Reports</h1><div class="sub">Track your lost, found and posted items</div></div>'+
+  '<button class="ai-pill" data-action="ai">'+icon('sparkles')+'AI Match</button></div><div style="height:6px"></div>'+
   rows.map(r=>{const l=LISTINGS.find(x=>x.id===r.id);if(!l)return '';
     return '<div class="list-row"><img src="'+l.img+'" alt=""><div style="flex:1;min-width:0"><b>'+esc(l.title)+'</b><span>'+esc(r.note)+'</span><span>'+esc(l.loc)+' · '+esc(l.time)+'</span></div>'+
     '<div style="display:grid;gap:8px;justify-items:end"><span class="status-tag '+r.cls+'">'+r.status+'</span>'+
     '<button class="view-all" data-action="detail" data-id="'+l.id+'">View '+icon('chev')+'</button>'+
     (r.status==='Open'?'<button class="view-all" data-action="resolve" data-id="'+l.id+'" style="color:var(--green)">Mark resolved</button>':'')+'</div></div>';}).join('')+
-  '<div style="padding:8px 18px"><button class="btn btn-green btn-block" data-action="nav" data-id="post">+ New Report / Post</button></div></div>'+bottomNav();
+  '<div style="padding:6px 16px"><button class="btn btn-green btn-block" data-action="nav" data-id="post">+ New Report / Post</button></div></div>'+bottomNav();
 }
 function scrProfile(){
   const p=S.profile,favItems=LISTINGS.filter(l=>S.favs.has(l.id));
@@ -512,7 +526,7 @@ function scrProfile(){
   '<div class="stats"><div class="stat"><b>'+S.myPosts.length+'</b><span>My Posts</span></div><div class="stat"><b>'+favItems.length+'</b><span>Favourites</span></div><div class="stat"><b>'+myReportRows().length+'</b><span>Reports</span></div></div>'+
   (favItems.length?section('My Favourites',favItems,'favourites'):'')+
   (S.myPosts.length?section('My Listings',S.myPosts,'mine'):'')+
-  '<div class="section"><div class="section-head"><h2 style="font-size:19px">Settings</h2></div></div>'+
+  '<div class="section"><div class="section-head"><h2>Settings</h2></div></div>'+
   '<button class="menu-row" data-action="edit-profile">'+icon('user')+'Edit Profile<span class="chev">'+icon('chev')+'</span></button>'+
   '<div class="menu-row">'+icon('bell')+'Notifications<button class="switch '+(S.settings.notifications?'on':'')+'" data-action="toggle-setting" data-id="notifications" role="switch" aria-checked="'+S.settings.notifications+'" aria-label="Notifications"></button></div>'+
   '<div class="menu-row">'+icon('pin')+'Location Access<button class="switch '+(S.settings.location?'on':'')+'" data-action="toggle-setting" data-id="location" role="switch" aria-checked="'+S.settings.location+'" aria-label="Location access"></button></div>'+
@@ -536,17 +550,19 @@ function successModal(title,body,btn,action){
 }
 function claimModal(l){
   showModal('<h2>Claim this item</h2><p>To protect the owner, tell us one detail only the real owner would know about <b>'+esc(l.title)+'</b> — for example a mark, sticker, or what is inside.</p>'+
-  '<form id="claim-form" style="margin-top:16px">'+field('claim','Your proof <span class="req">*</span>',icon('shield')+'<textarea id="in-claim" rows="3" placeholder="e.g. There is a blue sticker inside the case..."></textarea>','Add a detail only the owner would know')+
+  '<form id="claim-form" style="margin-top:12px">'+field('claim','Your proof <span class="req">*</span>',icon('shield')+'<textarea id="in-claim" rows="3" placeholder="e.g. There is a blue sticker inside the case..."></textarea>','Add a detail only the owner would know')+
   '<button class="btn btn-green btn-block" type="submit">Submit Claim</button>'+
   '<button class="btn btn-white btn-block" type="button" data-action="modal-close" style="margin-top:10px">Cancel</button></form>');
 }
 /* ---------- render ---------- */
-function render(){
+function render(preserveScroll=true){
+  const y=preserveScroll&&app?app.scrollTop:0;
   const map={welcome:scrWelcome,onboarding:scrOnboarding,'select-uni':scrSelectUni,login:scrLogin,'complete-profile':scrCompleteProfile,
     'perm-location':()=>scrPermission('location'),'perm-notifications':()=>scrPermission('notifications'),
     home:scrHome,list:scrList,search:scrSearch,map:scrMap,ai:scrAI,messages:scrMessages,chat:scrChat,
     detail:scrDetail,post:scrPost,reports:scrReports,profile:scrProfile,notifications:scrNotifications};
-  app.innerHTML=(map[S.screen]||scrHome)();
+  app.innerHTML=enhanceImages((map[S.screen]||scrHome)());
+  if(preserveScroll&&app)app.scrollTop=y;
   bindForms();
 }
 function markInvalid(id,bad){const f=document.getElementById('f-'+id);if(f)f.classList.toggle('invalid',!!bad);return !bad;}
@@ -554,11 +570,14 @@ function readPhoto(file,cb){if(!file)return;if(file.size>10*1024*1024){toast('Ph
   const r=new FileReader();r.onload=()=>cb(r.result);r.readAsDataURL(file);}
 function bindForms(){
   const uni=document.getElementById('uni-search');
-  if(uni)uni.addEventListener('input',e=>{S.uniQuery=e.target.value;const pos=e.target.selectionStart;render();const n=document.getElementById('uni-search');n.focus();n.setSelectionRange(pos,pos);});
+  if(uni){const onUni=debounce(()=>{const pos=uni.selectionStart;S.uniQuery=uni.value;render();const n=document.getElementById('uni-search');if(n){n.focus();n.setSelectionRange(pos,pos);}},120);
+    uni.addEventListener('input',onUni,{passive:true});}
   const si=document.getElementById('search-input');
-  if(si)si.addEventListener('input',e=>{S.search.q=e.target.value;const pos=e.target.selectionStart;render();const n=document.getElementById('search-input');n.focus();n.setSelectionRange(pos,pos);});
+  if(si){const onSearch=debounce(()=>{const pos=si.selectionStart;S.search.q=si.value;render();const n=document.getElementById('search-input');if(n){n.focus();n.setSelectionRange(pos,pos);}},120);
+    si.addEventListener('input',onSearch,{passive:true});}
   const ms=document.getElementById('msg-search');
-  if(ms)ms.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#convo-list .convo').forEach(el=>{el.style.display=el.dataset.name.includes(q)?'':'none';});});
+  if(ms){const onMsg=debounce(()=>{const q=ms.value.toLowerCase();document.querySelectorAll('#convo-list .convo').forEach(el=>{el.style.display=el.dataset.name.includes(q)?'':'none';});},80);
+    ms.addEventListener('input',onMsg,{passive:true});}
   const pf=document.getElementById('profile-form');
   if(pf)pf.addEventListener('submit',e=>{e.preventDefault();
     const d={name:document.getElementById('in-name').value,email:document.getElementById('in-email').value,
@@ -594,8 +613,8 @@ function bindForms(){
   const chat=document.getElementById('chat-form');
   if(chat)chat.addEventListener('submit',e=>{e.preventDefault();const inp=document.getElementById('chat-text');const text=inp.value.trim();if(!text)return;
     const c=S.chats.find(x=>x.id===S.chatId);const now=new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
-    c.msgs.push({from:'me',text,time:now});c.time=now;saveAll();render();
-    setTimeout(()=>{c.msgs.push({from:'them',text:'Thanks for messaging! I am on campus — shall we meet at a public place like the library entrance?',time:now});saveAll();if(S.screen==='chat')render();},1300);});
+    c.msgs.push({from:'me',text,time:now});c.time=now;saveAll();render();scrollBottom();
+    setTimeout(()=>{c.msgs.push({from:'them',text:'Thanks for messaging! I am on campus — shall we meet at a public place like the library entrance?',time:now});saveAll();if(S.screen==='chat'){render();scrollBottom();}},1300);});
   const claim=document.getElementById('claim-form');
   if(claim)claim.addEventListener('submit',e=>{e.preventDefault();const v=document.getElementById('in-claim').value.trim();
     if(v.length<8){markInvalid('claim',true);return;}
@@ -624,9 +643,10 @@ if(typeof document!=='undefined')document.addEventListener('click',e=>{
   const listing=LISTINGS.find(l=>l.id===id);
   switch(a){
     case 'get-started':S.onb=0;go('onboarding');break;
-    case 'onb-next':if(S.onb<3){S.onb++;render();window.scrollTo(0,0);}else go('select-uni');break;
+    case 'onb-next':if(S.onb<3){S.onb++;render(false);scrollTop();}else go('select-uni');break;
     case 'onb-skip':go('select-uni');break;
-    case 'pick-uni':S.uni=id;render();break;
+    case 'pick-uni':S.uni=id;document.querySelectorAll('.uni-card').forEach(c=>{const on=c.dataset.id===id;c.classList.toggle('sel',on);c.setAttribute('aria-pressed',on);});
+      {const cont=document.querySelector('[data-action="uni-continue"]');if(cont)cont.disabled=false;}break;
     case 'uni-continue':S.profile.university=S.uni;saveAll();go('login');break;
     case 'change-uni':go('select-uni');break;
     case 'google-login':toast('Demo login successful as '+S.profile.email);go('complete-profile');break;
@@ -636,21 +656,24 @@ if(typeof document!=='undefined')document.addEventListener('click',e=>{
     case 'perm-skip':if(id==='location')go('perm-notifications');else{S.nav='home';S.tab='all';go('home');}break;
     case 'back':back();break;
     case 'nav':S.nav=id;S.history=[];go(id==='home'?'home':id,false);break;
-    case 'tab':S.tab=id;S.nav='home';if(S.screen!=='home')go('home');else{render();window.scrollTo(0,0);}break;
+    case 'tab':S.tab=id;S.nav='home';if(S.screen!=='home')go('home');else{render(false);scrollTop();}break;
     case 'search':go('search');break;
     case 'ai':go('ai');break;
     case 'notifications':S.notifRead=true;saveAll();go('notifications');break;
     case 'map':go('map');break;
-    case 'explore':S.tab='lost';render();window.scrollTo(0,0);break;
+    case 'explore':S.tab='lost';render(false);scrollTop();break;
     case 'explore-rentals':openList('rentals','Rentals Near You');break;
     case 'detail':S.detailId=id;go('detail');break;
-    case 'fav':e.stopPropagation();if(S.favs.has(id)){S.favs.delete(id);toast('Removed from favourites.');}else{S.favs.add(id);toast('Added to favourites.');}saveAll();render();break;
+    case 'fav':e.stopPropagation();{const on=!S.favs.has(id);if(on)S.favs.add(id);else S.favs.delete(id);saveAll();
+      document.querySelectorAll('[data-action="fav"][data-id="'+id+'"]').forEach(h=>{h.classList.toggle('on',on);h.setAttribute('aria-pressed',on);});
+      toast(on?'Added to favourites.':'Removed from favourites.');
+      if(S.screen==='profile')render();}break;
     case 'view-all':openList(id,el.dataset.title);break;
     case 'post-marketplace':startPost('marketplace');break;
     case 'post-found':startPost('found');break;
     case 'post-services':startPost('services');break;
     case 'post-giveaway':startPost('giveaway');break;
-    case 'post-type':S.postType=id;render();break;
+    case 'post-type':S.postType=id;document.querySelectorAll('.type-card').forEach(c=>{const on=c.dataset.id===id;c.classList.toggle('sel',on);c.setAttribute('aria-checked',on);});break;
     case 'search-module':S.search.module=id;render();break;
     case 'search-cat':S.search.cat=S.search.cat===id?'':id;render();break;
     case 'search-loc':S.search.loc=S.search.loc===id?'':id;render();break;
@@ -666,7 +689,7 @@ if(typeof document!=='undefined')document.addEventListener('click',e=>{
     case 'msg-tab':S.msgTab=id;render();break;
     case 'msg-see-all':toast('Showing all '+S.chats.length+' conversations.');break;
     case 'open-chat':{const c=S.chats.find(x=>x.id===id);if(c){c.unread=0;saveAll();}S.chatId=id;go('chat');break;}
-    case 'chat-safety':showModal('<h2>Chat safety</h2><p>Meet in a public place on campus, verify the item before paying, and never share OTPs, passwords or advance payments. Report anything suspicious to Foundify Support.</p><button class="btn btn-green btn-block" data-action="modal-close" style="margin-top:16px">Got it</button>');break;
+    case 'chat-safety':showModal('<h2>Chat safety</h2><p>Meet in a public place on campus, verify the item before paying, and never share OTPs, passwords or advance payments. Report anything suspicious to Foundify Support.</p><button class="btn btn-green btn-block" data-action="modal-close" style="margin-top:12px">Got it</button>');break;
     case 'message-poster':if(listing)messagePoster(listing);break;
     case 'claim':if(listing)claimModal(listing);break;
     case 'claim-review':showModal('<h2>Review claim</h2><p><b>Arjun Verma</b> claimed the AirPods Pro and says: “The case has a small scratch near the hinge and my name sticker inside the lid.” AI Match score: <b>88%</b>.</p><div class="match-actions"><button class="btn btn-green" data-action="match-state" data-id="airpods-claim" data-msg="Claim approved. Arjun has been notified to arrange a public meetup.">Approve Claim</button><button class="btn btn-outline-red" data-action="match-state" data-id="airpods-claim" data-msg="Claim rejected. The item stays listed as found.">Reject</button></div>');break;
@@ -680,8 +703,8 @@ if(typeof document!=='undefined')document.addEventListener('click',e=>{
     case 'view-my-post':closeModal();go('detail');break;
     case 'resolve':successModal('Marked resolved','Great — this report is now closed. Thanks for keeping the campus community updated.','Done','modal-close');break;
     case 'edit-profile':go('complete-profile');break;
-    case 'toggle-setting':S.settings[id]=!S.settings[id];saveAll();render();toast((id==='notifications'?'Notifications':'Location access')+' turned '+(S.settings[id]?'on':'off')+' (demo).');break;
-    case 'safety':showModal('<h2>Safety guidelines</h2><p>• Only use your university community and meet in public campus places.<br>• Verify items and claims before handing anything over.<br>• Never share OTPs, passwords or advance payments.<br>• Hand valuable found items to campus security.<br>• Report suspicious posts or messages to Foundify Support.</p><button class="btn btn-green btn-block" data-action="modal-close" style="margin-top:16px">Got it</button>');break;
+    case 'toggle-setting':S.settings[id]=!S.settings[id];saveAll();el.classList.toggle('on',S.settings[id]);el.setAttribute('aria-checked',S.settings[id]);toast((id==='notifications'?'Notifications':'Location access')+' turned '+(S.settings[id]?'on':'off')+' (demo).');break;
+    case 'safety':showModal('<h2>Safety guidelines</h2><p>• Only use your university community and meet in public campus places.<br>• Verify items and claims before handing anything over.<br>• Never share OTPs, passwords or advance payments.<br>• Hand valuable found items to campus security.<br>• Report suspicious posts or messages to Foundify Support.</p><button class="btn btn-green btn-block" data-action="modal-close" style="margin-top:12px">Got it</button>');break;
     case 'restart-demo':Object.keys(localStorage).filter(k=>k.startsWith('foundify-')).forEach(k=>localStorage.removeItem(k));location.reload();break;
     case 'logout':S.history=[];go('welcome',false);toast('Logged out (demo). Your demo data stays on this device.');break;
     case 'notif-go':
